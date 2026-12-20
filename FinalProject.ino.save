@@ -1,0 +1,109 @@
+#include <Arduino.h>
+
+// AQUAGUARD - SMART WATER MONITORING SYSTEM
+
+// Sensor pins
+#define TRIG_PIN 5
+#define ECHO_PIN 18
+#define FLOW_PIN 27
+
+// LCD and buzzer pins
+#define SDA_PIN 21
+#define SCL_PIN 22
+#define BUZZER_PIN 26
+
+// System variables
+float waterDistance = 0;
+float waterLevel = 0;
+float flowRate = 0;
+float totalWater = 0;
+
+bool sensorStatus = false;
+
+void setup() {
+  Serial.begin(115200);
+
+  Serial.println("\n================================");
+  Serial.println("       AQUAGUARD SYSTEM");
+  Serial.println("================================");
+
+  Serial.println("Initializing system...");
+
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  pinMode(FLOW_PIN, INPUT_PULLUP);
+  pinMode(BUZZER_PIN, OUTPUT);
+
+  digitalWrite(BUZZER_PIN, LOW);
+
+  Serial.println("Water Level Module: READY");
+  Serial.println("Water Flow Module: READY");
+  Serial.println("LCD Module: PENDING");
+  Serial.println("Alert Module: READY");
+
+  Serial.println("--------------------------------");
+  Serial.println("AquaGuard initialized!");
+}
+
+void loop() {
+
+  Serial.println("\n------ AQUAGUARD STATUS ------");
+
+  Serial.println("Water Level: Waiting for sensor");
+  Serial.println("Water Flow: Waiting for sensor");
+  Serial.println("Total Consumption: 0 L");
+
+  Serial.println("System Status: ONLINE");
+
+  delay(2000);
+}
+#include <Arduino.h>
+#include <WiFi.h>
+
+// Enter your Wi-Fi credentials
+const char* ssid = "TAB S10 	E";
+const char* password = "YOUR_WIFI_PASSWORD";
+
+void setup() {
+  Serial.begin(115200);
+
+  Serial.println("\n==========================");
+  Serial.println("       AQUAGUARD");
+  Serial.println("==========================");
+
+  Serial.println("Connecting to Wi-Fi...");
+
+  WiFi.begin(ssid, password);
+
+  int attempts = 0;
+
+  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+    delay(500);
+    Serial.print(".");
+    attempts++;
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\nWi-Fi Connected!");
+
+    Serial.print("IP Address: ");
+    Serial.println(WiFi.localIP());
+
+    Serial.print("Signal Strength: ");
+    Serial.print(WiFi.RSSI());
+    Serial.println(" dBm");
+
+  } else {
+    Serial.println("\nWi-Fi Connection Failed!");
+  }
+}
+
+void loop() {
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("AquaGuard: ONLINE");
+  } else {
+    Serial.println("AquaGuard: OFFLINE");
+  }
+
+  delay(3000);
+}
