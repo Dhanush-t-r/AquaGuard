@@ -31,8 +31,7 @@ AquaGuard is an ESP32-based project designed to monitor water consumption and wa
 4. Enter your own Wi-Fi and Arduino Cloud credentials in the new file.
 5. Upload `CombinedProject.ino` to your ESP32.
 
-## Security
-Never upload your actual Wi-Fi password or Arduino Cloud device key.
+
 
 ## Project Status
 Under development.
