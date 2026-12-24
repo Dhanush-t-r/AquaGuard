@@ -9,12 +9,65 @@ WebServer server(80);
 
 bool serverStarted = false;
 
-// Temporary demonstration readings
-// These will be replaced with actual sensor readings later.
+const int trigPin = 5;
+const int echoPin = 18;
+
+float readWaterDistance() {
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trigPin, LOW);
+
+  unsigned long duration = pulseIn(echoPin, HIGH, 30000);
+
+  if (duration == 0) {
+    return -1;
+  }
+
+  return duration * 0.0343 / 2.0;
+}
+
+
 void updateDemoValues() {
-  waterLevel = 50.0;
-  flowRate = 2.5;
-  totalConsumption = 10.0;
+  float totalDistance = 0;
+  int validReadings = 0;
+
+  // Take 5 readings and average valid measurements
+  for (int i = 0; i < 5; i++) {
+    float distance = readWaterDistance();
+
+    if (distance >= 2.0 && distance <= 10.0) {
+      totalDistance += distance;
+      validReadings++;
+    }
+
+    delay(60);
+  }
+
+  // Update water level only if at least 3 readings are valid
+  if (validReadings >= 3) {
+    float distance = totalDistance / validReadings;
+
+    const float EMPTY_DISTANCE = 3.82;
+    const float FULL_DISTANCE = 2.40;
+
+    waterLevel = constrain(
+      (EMPTY_DISTANCE - distance) /
+      (EMPTY_DISTANCE - FULL_DISTANCE) * 100.0,
+      0.0,
+      100.0
+    );
+
+    Serial.print("Average Distance: ");
+    Serial.print(distance);
+    Serial.print(" cm | Water Level: ");
+    Serial.print(waterLevel);
+    Serial.println("%");
+  } else {
+    Serial.println("Warning: Invalid ultrasonic readings");
+  }
 
   systemStatus = (WiFi.status() == WL_CONNECTED);
 }
@@ -323,6 +376,9 @@ void setup() {
   Serial.begin(9600);
   delay(1500);
 
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+  digitalWrite(trigPin, LOW);
   initProperties();
 
   ArduinoCloud.begin(ArduinoIoTPreferredConnection);
@@ -344,7 +400,11 @@ historyBegin();
 void loop() {
 
   ArduinoCloud.update();
+Serial.print("WiFi Status: ");
+Serial.println(WiFi.status());
 
+Serial.print("Local IP: ");
+Serial.println(WiFi.localIP());
   if (WiFi.status() == WL_CONNECTED && !serverStarted) {
 
     server.begin();
