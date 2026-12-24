@@ -29,48 +29,68 @@ float readWaterDistance() {
   return duration * 0.0343 / 2.0;
 }
 
-
 void updateDemoValues() {
-  float totalDistance = 0;
-  int validReadings = 0;
+  static float demoLevel = 75.0;
+  static bool consuming = true;
+  static unsigned long lastUpdate = 0;
 
-  // Take 5 readings and average valid measurements
-  for (int i = 0; i < 5; i++) {
-    float distance = readWaterDistance();
+  unsigned long now = millis();
 
-    if (distance >= 2.0 && distance <= 10.0) {
-      totalDistance += distance;
-      validReadings++;
-    }
-
-    delay(60);
+  // Update demo readings every 3 seconds
+  if (now - lastUpdate < 3000) {
+    systemStatus = (WiFi.status() == WL_CONNECTED);
+    return;
   }
 
-  // Update water level only if at least 3 readings are valid
-  if (validReadings >= 3) {
-    float distance = totalDistance / validReadings;
+  float elapsedMinutes = (lastUpdate == 0)
+      ? 0.05
+      : (now - lastUpdate) / 60000.0;
 
-    const float EMPTY_DISTANCE = 3.82;
-    const float FULL_DISTANCE = 2.40;
+  lastUpdate = now;
 
-    waterLevel = constrain(
-      (EMPTY_DISTANCE - distance) /
-      (EMPTY_DISTANCE - FULL_DISTANCE) * 100.0,
-      0.0,
-      100.0
-    );
+  // Simulate water consumption and tank refill
+  if (demoLevel <= 35.0) {
+    consuming = false;
+  }
 
-    Serial.print("Average Distance: ");
-    Serial.print(distance);
-    Serial.print(" cm | Water Level: ");
-    Serial.print(waterLevel);
-    Serial.println("%");
+  if (demoLevel >= 85.0) {
+    consuming = true;
+  }
+
+  if (consuming) {
+    flowRate = 2.0;
+    demoLevel -= 0.4;
   } else {
-    Serial.println("Warning: Invalid ultrasonic readings");
+    flowRate = 0.0;
+    demoLevel += 0.4;
   }
+
+  demoLevel = constrain(demoLevel, 0.0, 100.0);
+  waterLevel = demoLevel;
+
+  // Calculate simulated total consumption in litres
+  totalConsumption += flowRate * elapsedMinutes;
 
   systemStatus = (WiFi.status() == WL_CONNECTED);
+
+  Serial.println("===== AQUAGUARD DEMO MODE =====");
+
+  Serial.print("Water Level: ");
+  Serial.print(waterLevel);
+  Serial.println("%");
+
+  Serial.print("Flow Rate: ");
+  Serial.print(flowRate);
+  Serial.println(" L/min");
+
+  Serial.print("Total Consumption: ");
+  Serial.print(totalConsumption);
+  Serial.println(" L");
+
+  Serial.println("================================");
 }
+
+
 
 // API endpoint: sends current readings to the dashboard
 void handleApi() {
@@ -79,14 +99,22 @@ void handleApi() {
   json += "\"waterLevel\":" + String(waterLevel, 1) + ",";
   json += "\"flowRate\":" + String(flowRate, 2) + ",";
   json += "\"totalConsumption\":" + String(totalConsumption, 2) + ",";
+
+  json += "\"wifiStatus\":";
+  json += (WiFi.status() == WL_CONNECTED ? "true" : "false");
+  json += ",";
+
+  json += "\"cloudStatus\":";
+  json += (ArduinoCloud.connected() ? "true" : "false");
+  json += ",";
+
   json += "\"systemStatus\":";
-  json += systemStatus ? "true" : "false";
+  json += (systemStatus ? "true" : "false");
 
   json += "}";
 
   server.send(200, "application/json", json);
 }
-
 // Main dashboard page
 void handleRoot() {
 
@@ -276,23 +304,37 @@ header p {
       </div>
       <p>Total water consumed</p>
     </div>
+    <div class="card">
+      <h3>Wi-Fi Connection</h3>
+      <div class="value">
+        <span id="wifiStatus" class="status">Checking...</span>
+      </div>
+      <p>ESP32 Wi-Fi connectivity</p>
+    </div>
 
     <div class="card">
-      <h3>System Status</h3>
+      <h3>Dashboard Server</h3>
       <div class="value">
-        <span id="status" class="status">Checking...</span>
+        <span id="serverStatus" class="status">Checking...</span>
       </div>
-      <p>ESP32 Wi-Fi connection</p>
+      <p>ESP32 Web Server / API</p>
+    </div>
+
+    <div class="card">
+      <h3>Arduino IoT Cloud</h3>
+      <div class="value">
+        <span id="cloudStatus" class="status">Checking...</span>
+      </div>
+      <p>Cloud connectivity</p>
     </div>
 
   </div>
 
   <div class="info">
-    <strong>Development Mode:</strong>
-    Currently displaying temporary demonstration values.
-    Actual sensor readings will appear after hardware integration.
+    <strong>Hardware Integration:</strong>
+    Sensors are currently disconnected.
+    Live measurements will resume after hardware reconnection.
   </div>
-
 </div>
 
 <div class="footer">
@@ -302,6 +344,16 @@ header p {
 </div>
 
 <script>
+
+function setStatus(id, online) {
+  const element = document.getElementById(id);
+
+  element.textContent = online ? 'ONLINE' : 'OFFLINE';
+
+  element.className = online
+    ? 'status online'
+    : 'status offline';
+}
 
 async function updateDashboard() {
 
@@ -324,19 +376,9 @@ async function updateDashboard() {
     document.getElementById('total').textContent =
       Number(data.totalConsumption).toFixed(2);
 
-    const status = document.getElementById('status');
-
-    if (data.systemStatus) {
-
-      status.textContent = 'ONLINE';
-      status.className = 'status online';
-
-    } else {
-
-      status.textContent = 'OFFLINE';
-      status.className = 'status offline';
-
-    }
+    setStatus('wifiStatus', data.wifiStatus);
+    setStatus('serverStatus', true);
+    setStatus('cloudStatus', data.cloudStatus);
 
     document.getElementById('updated').textContent =
       'Last updated: ' + new Date().toLocaleTimeString();
@@ -345,11 +387,9 @@ async function updateDashboard() {
 
   catch (error) {
 
-    document.getElementById('status').textContent =
-      'NO DATA';
-
-    document.getElementById('status').className =
-      'status offline';
+    setStatus('wifiStatus', false);
+    setStatus('serverStatus', false);
+    setStatus('cloudStatus', false);
 
     document.getElementById('updated').textContent =
       'Waiting for ESP32 connection...';
@@ -399,13 +439,16 @@ historyBegin();
 
 void loop() {
 
+  // Maintain Arduino IoT Cloud connection
   ArduinoCloud.update();
-Serial.print("WiFi Status: ");
-Serial.println(WiFi.status());
 
-Serial.print("Local IP: ");
-Serial.println(WiFi.localIP());
-  if (WiFi.status() == WL_CONNECTED && !serverStarted) {
+  // Check Wi-Fi connection
+  bool wifiConnected = (WiFi.status() == WL_CONNECTED);
+
+  systemStatus = wifiConnected;
+
+  // Start dashboard server after Wi-Fi connects
+  if (wifiConnected && !serverStarted) {
 
     server.begin();
     serverStarted = true;
@@ -417,12 +460,23 @@ Serial.println(WiFi.localIP());
 
   }
 
+  // Reset server state if Wi-Fi disconnects
+  else if (!wifiConnected && serverStarted) {
+
+    serverStarted = false;
+
+    Serial.println("Wi-Fi disconnected!");
+    Serial.println("Waiting for reconnection...");
+
+  }
+
+  // Handle dashboard requests
   if (serverStarted) {
     server.handleClient();
   }
 
-  // Temporary values for dashboard testing
-  updateDemoValues();
+  // Save water usage history
   updateHistory();
 
 }
+
